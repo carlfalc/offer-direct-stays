@@ -70,6 +70,10 @@ export default function Auth() {
     const params = new URLSearchParams(window.location.search);
     const qIntent = params.get('intent');   // 'business' | 'traveller'
     const qMode = params.get('mode');        // 'signup' | 'login'
+    // ?next=/stay/... — send a traveller back to where they were (e.g. the stay
+    // they wanted to make an offer on) after logging in or signing up.
+    const qNext = params.get('next');
+    if (qNext && qNext.startsWith('/') && !qNext.startsWith('//')) sessionStorage.setItem('fs_next', qNext);
     if (qIntent === 'business' || qIntent === 'traveller') {
       localStorage.setItem('signup_intent', qIntent === 'business' ? 'business' : 'guest');
     }
@@ -115,6 +119,9 @@ export default function Auth() {
           if ((data?.length ?? 0) > 0) dest = '/business/dashboard';
         }
       } catch { /* fall back to traveller dashboard */ }
+      const next = sessionStorage.getItem('fs_next');
+      sessionStorage.removeItem('fs_next');
+      if (dest === '/explore' && next) dest = next;
       navigate(dest);
     }
   };
@@ -156,7 +163,9 @@ export default function Auth() {
       }
     } else {
       const intent = localStorage.getItem('signup_intent');
-      const redirectPath = intent === 'business' ? '/business/claim' : '/explore';
+      const next = sessionStorage.getItem('fs_next');
+      sessionStorage.removeItem('fs_next');
+      const redirectPath = intent === 'business' ? '/business/claim' : (next || '/explore');
       localStorage.removeItem('signup_intent');
       toast({
         title: 'Account Created',

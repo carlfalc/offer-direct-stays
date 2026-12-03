@@ -1,22 +1,23 @@
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { useTrip } from '@/contexts/TripContext';
 import { supabase } from '@/integrations/supabase/client';
 import { searchListings } from '@/lib/listings';
 import { getSavedPropertyIds } from '@/lib/trips';
 import { Property, ChatMessage, ShortlistItem, Room } from '@/types';
-import SearchForm, { SearchCriteria } from '@/components/explore/SearchForm';
+import type { SearchCriteria } from '@/components/explore/SearchForm';
+import SearchBar from '@/components/site/SearchBar';
+import { lookupPlace } from '@/components/site/places';
+import { criteriaFromQuery, criteriaToQuery, defaultCriteria, currencySymbol } from '@/components/site/searchParams';
 import PropertyResultCard from '@/components/explore/PropertyResultCard';
-import WeatherTiles from '@/components/explore/WeatherTiles';
 import MapPanel from '@/components/explore/MapPanel';
 import ShortlistPanel from '@/components/explore/ShortlistPanel';
-import TripSummaryBar from '@/components/explore/TripSummaryBar';
 import PropertyDetailSheet from '@/components/explore/PropertyDetailSheet';
 import OfferModal from '@/components/explore/OfferModal';
-import { PostStayReviewModal, ReviewPayload } from '@/components/review';
+import type { ReviewPayload } from '@/components/review';
 import { Button } from '@/components/ui/button';
-import { MapPin, LogOut, Menu, Heart, Plane, Star, Map as MapIcon, List, Loader2, Search as SearchIcon, Home, Building2, Tent, LayoutGrid, SlidersHorizontal, Wallet } from 'lucide-react';
+import { MapPin, LogOut, Menu, Heart, Plane, Star, Map as MapIcon, List, Loader2, Search as SearchIcon, Home, Building2, Tent, LayoutGrid, SlidersHorizontal, Wallet, ChevronRight } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
@@ -35,7 +36,9 @@ function haversineKm(aLat: number, aLng: number, bLat: number, bLng: number) {
 
 // Resolve any NZ/AU place name to coordinates via Mapbox geocoding.
 async function geocodePlace(q: string, token: string) {
-  if (!token || !q) return null;
+  if (!q) return null;
+  // No Mapbox token (e.g. a preview build): use the built-in list of popular places.
+  if (!token) return lookupPlace(q);
   try {
     const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(
       q,
@@ -75,6 +78,7 @@ export default function Explore() {
   const { user, signOut, loading: authLoading } = useAuth();
   const { trip, setDestination, setCheckIn, setCheckOut, getPropertyPriceEstimate } = useTrip();
   const navigate = useNavigate();
+  const location = useLocation();
   const { toast } = useToast();
   const isMobile = useIsMobile();
 
@@ -168,27 +172,18 @@ export default function Explore() {
     return () => io.disconnect();
   }, [isMobile, searched, resultView, catFilter, results.length, mobileCount]);
 
-  // Land straight on results: auto-run a default search once on arrival.
+  // Land straight on results: run the search in the URL (or a default) on
+  // arrival. Search is public — travellers can browse before signing in.
   const didAutoSearch = useRef(false);
   useEffect(() => {
-    if (authLoading || !user || didAutoSearch.current) return;
+    if (authLoading || didAutoSearch.current) return;
     didAutoSearch.current = true;
     if (searched) return;
-    const isoD = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-    handleSearch({
-      country: 'NZ', city: 'Whanganui',
-      checkIn: isoD(Date.now() + 14 * 864e5), checkOut: isoD(Date.now() + 16 * 864e5),
-      adults: 2, children: 0, childAges: [],
-    });
+    const t = new URLSearchParams(location.search).get('type');
+    if (t === 'homes' || t === 'hotels' || t === 'parks') setCatFilter(t);
+    handleSearch(criteriaFromQuery(location.search) ?? { ...defaultCriteria(), city: 'Whanganui' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, authLoading]);
-
-  // Redirect if not authenticated
-  useEffect(() => {
-    if (!authLoading && !user) {
-      navigate('/auth');
-    }
-  }, [user, authLoading, navigate]);
+  }, [authLoading]);
 
   // Load properties and watchlist on mount
   useEffect(() => {
@@ -465,7 +460,27 @@ export default function Explore() {
     setShortlist(prev => prev.filter(item => item.property.id !== propertyId));
   };
 
+  // Search from the strip: keep the URL in sync so results are shareable.
+  const runSearch = (c: SearchCriteria) => {
+    navigate(`/explore?${criteriaToQuery(c)}`, { replace: true });
+    setPage(1);
+    setMobileCount(20);
+    handleSearch(c);
+  };
+
+  // Result card → full stay page (photos, rooms, house rules, offer box).
+  const openStay = (property: Property) => {
+    logPropertyEvent(property.id, 'property_view', { source: 'results' });
+    navigate(`/stay/${encodeURIComponent(property.id)}?${criteriaToQuery(searchCriteria)}`);
+  };
+
   const handleMakeOffer = (property: Property, room?: Room) => {
+    // Browsing is public; making an offer needs an account. Come back here after.
+    if (!user) {
+      const next = `/stay/${encodeURIComponent(property.id)}?${criteriaToQuery(searchCriteria)}`;
+      navigate(`/auth?mode=login&next=${encodeURIComponent(next)}`);
+      return;
+    }
     setOfferProperty(property);
     setOfferRoom(room || null);
     setOfferModalOpen(true);
@@ -491,8 +506,8 @@ export default function Explore() {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="animate-pulse text-muted-foreground">Loading...</div>
+      <div className="flex min-h-[60vh] items-center justify-center bg-white">
+        <Loader2 className="h-6 w-6 animate-spin text-[#667085]" />
       </div>
     );
   }
@@ -504,7 +519,7 @@ export default function Explore() {
   const bandBg = BAND_BG[bandColor];
   const navy = bandColor === 'navy';
   const firstName = ((user?.user_metadata?.first_name as string | undefined)?.trim()) || user?.email?.split('@')[0] || 'there';
-  const sym = trip.currency === 'AUD' ? 'A$' : 'NZ$';
+  const sym = currencySymbol(searchCriteria.country);
 
   // findastay ranking: LIVE businesses on our platform always rank first (a
   // reward for being onboard), then the guest's chosen sort within the live and
@@ -562,179 +577,173 @@ export default function Explore() {
     { id: 'parks', label: 'Holiday parks', Icon: Tent },
   ];
 
-  return (
-    <div className="fas-brand-day min-h-screen bg-background text-foreground">
-      {/* Demo: Post-stay review trigger button (floating) */}
-      <button
-        onClick={() => setReviewModalOpen(true)}
-        className="fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#1E2A4A] text-white font-medium shadow-lg hover:shadow-xl transition-all duration-300"
-      >
-        <Star className="w-4 h-4" />
-        <span className="hidden sm:inline">Demo Review</span>
+  const typeOptions: { id: 'all' | 'homes' | 'hotels' | 'parks'; label: string; Icon?: any }[] = [
+    { id: 'all', label: 'All stays' },
+    { id: 'homes', label: 'Homes & apartments', Icon: Home },
+    { id: 'hotels', label: 'Hotels, motels & lodges', Icon: Building2 },
+    { id: 'parks', label: 'Holiday parks', Icon: Tent },
+  ];
+  const countFor = (id: string) => id === 'all' ? results.length : results.filter((p) => (p.category || 'hotels') === id).length;
+  const claimedCount = filteredList.filter((p) => isLive(p) === 0).length;
+
+  const Filters = (
+    <div className="space-y-4">
+      {/* Map view toggle (map opens on demand) */}
+      <button type="button" onClick={() => setMapOpen(true)}
+        className="relative flex h-28 w-full items-end justify-center overflow-hidden rounded-xl border border-[#D0D5DD] bg-[#E8EEF5] pb-3"
+        style={{ backgroundImage: 'linear-gradient(#d9e3ee 1px, transparent 1px), linear-gradient(90deg, #d9e3ee 1px, transparent 1px)', backgroundSize: '22px 22px' }}>
+        <span className="flex items-center gap-2 rounded-md bg-[#1E2A4A] px-3.5 py-2 text-sm font-semibold text-white shadow"><MapIcon className="h-4 w-4" /> Map view</span>
       </button>
 
-      <>
-          {/* COLOURED BAND — search + breadcrumb + change-the-look + weather + map + property type */}
-          <div style={{ backgroundColor: bandBg }}>
-            <div className="mx-auto w-full max-w-6xl px-4 pb-5">
-              <div className={cn('pt-4 font-display text-xl font-extrabold tracking-tight sm:text-2xl', navy ? 'text-white' : 'text-[#0C1A22]')}>
-                Welcome back, {firstName}
-              </div>
-              <div className="pt-3">
-                <SearchForm variant="bar" initial={searchCriteria} loading={isLoading} onSearch={handleSearch} />
-              </div>
+      <div className="overflow-hidden rounded-xl border border-[#D0D5DD] bg-white">
+        <div className="border-b border-[#E4E7EC] px-4 py-3 text-sm font-bold text-[#101828]">Filter by</div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
-                <div className={cn('text-sm', navy ? 'text-white/85' : 'text-foreground')}>
-                  <span className="opacity-70">Home › {searchCriteria.country === 'AU' ? 'Australia' : 'New Zealand'} › </span>
-                  <span className="font-bold">{searchCriteria.city || 'Search'}</span>
-                </div>
-                <div className={cn('flex items-center gap-2 text-xs font-semibold', navy ? 'text-white/85' : 'text-muted-foreground')}>
-                  Change the look
-                  {(['yellow', 'orange', 'navy'] as const).map((c) => (
-                    <button key={c} type="button" onClick={() => pickBand(c)} aria-label={c}
-                      className={cn('h-5 w-5 rounded-full border-2 border-black/10', bandColor === c && (navy ? 'outline outline-2 outline-white' : 'outline outline-2 outline-foreground'))}
-                      style={{ backgroundColor: BAND_BG[c] }} />
-                  ))}
-                </div>
-              </div>
+        <fieldset className="border-b border-[#E4E7EC] px-4 py-3">
+          <legend className="sr-only">Property type</legend>
+          <div className="mb-2 text-sm font-semibold text-[#101828]">Property type</div>
+          {typeOptions.map((c) => (
+            <label key={c.id} className="flex cursor-pointer items-center justify-between gap-2 py-1.5 text-sm text-[#344054]">
+              <span className="flex items-center gap-2">
+                <input type="radio" name="fs-type" checked={catFilter === c.id} onChange={() => chooseCat(c.id)} className="h-4 w-4 accent-[#1E2A4A]" />
+                {c.label}
+              </span>
+              <span className="text-xs text-[#667085]">{countFor(c.id)}</span>
+            </label>
+          ))}
+        </fieldset>
 
-              <div className="flex flex-wrap items-end justify-between gap-3 py-3">
-                <h1 className={cn('font-display text-2xl font-extrabold tracking-tight', navy ? 'text-white' : 'text-foreground')}>
-                  {searchCriteria.city || 'Stays'} <span className={cn('text-base font-medium', navy ? 'text-white/70' : 'text-muted-foreground')}>· {totalResults} stays you can make an offer on</span>
-                </h1>
-                <div className="flex items-center gap-2">
-                  <div className="inline-flex overflow-hidden rounded-lg border border-border">
-                    <button type="button" onClick={() => setResultView('list')} className={cn('flex items-center gap-1 px-3 py-2 text-sm font-semibold', resultView === 'list' ? 'bg-foreground text-background' : 'bg-card text-muted-foreground')}><List className="h-4 w-4" /> List</button>
-                    <button type="button" onClick={() => setResultView('grid')} className={cn('flex items-center gap-1 px-3 py-2 text-sm font-semibold', resultView === 'grid' ? 'bg-foreground text-background' : 'bg-card text-muted-foreground')}><LayoutGrid className="h-4 w-4" /> Grid</button>
-                  </div>
-                </div>
-              </div>
-
-              <WeatherTiles />
-
-              <div className="grid gap-4 md:grid-cols-[1.25fr_1fr]">
-                <button type="button" onClick={() => setMapOpen(true)}
-                  className="relative flex min-h-[150px] items-center justify-center overflow-hidden rounded-2xl border border-black/10 bg-gradient-to-br from-[#d7e6e4] to-[#c2d6e4]">
-                  <span className="flex items-center gap-2 rounded-full border border-border bg-white px-4 py-2 text-sm font-normal text-foreground shadow"><MapIcon className="h-4 w-4" /> Show on map</span>
-                </button>
-                <div className="rounded-2xl border border-black/10 bg-white p-4">
-                  <h4 className="font-display text-base font-bold text-foreground">Property type</h4>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {catButtons.filter((c) => c.id !== 'all').map((c) => (
-                      <button key={c.id} type="button" onClick={() => chooseCat(catFilter === c.id ? 'all' : c.id)}
-                        className={cn('inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-sm font-normal',
-                          catFilter === c.id ? 'border-foreground bg-foreground text-background' : 'border-border text-[#0C1A22]')}>
-                        {c.Icon && <c.Icon className={c.id === 'homes' ? 'h-4 w-4' : 'h-3.5 w-3.5'} strokeWidth={c.id === 'homes' ? 2.6 : 2} />} {c.label}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="mt-4 text-sm font-normal text-[#0C1A22]">Your budget (per night)</div>
-                  <input type="range" min={BUDGET_MIN[catFilter]} max={BUDGET_MAX[catFilter]} step={10}
-                    value={maxBudget ?? BUDGET_MAX[catFilter]}
-                    onChange={(e) => { const v = Number(e.target.value); setMaxBudget(v >= BUDGET_MAX[catFilter] ? null : v); setPage(1); setMobileCount(20); }}
-                    className="mt-2 w-full accent-[#0C1A22]" />
-                  <div className="flex justify-between text-sm font-normal text-[#0C1A22]">
-                    <span>{sym}{BUDGET_MIN[catFilter]}</span>
-                    <span>Up to {sym}{(maxBudget ?? BUDGET_MAX[catFilter]).toLocaleString()}{maxBudget == null ? '+' : ''}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
+        <div className="border-b border-[#E4E7EC] px-4 py-3">
+          <div className="text-sm font-semibold text-[#101828]">Your budget (per night)</div>
+          <input type="range" min={BUDGET_MIN[catFilter]} max={BUDGET_MAX[catFilter]} step={10}
+            value={maxBudget ?? BUDGET_MAX[catFilter]}
+            onChange={(e) => { const v = Number(e.target.value); setMaxBudget(v >= BUDGET_MAX[catFilter] ? null : v); setPage(1); setMobileCount(20); }}
+            className="mt-3 w-full accent-[#1E2A4A]" aria-label="Maximum budget per night" />
+          <div className="flex justify-between text-xs text-[#475467]">
+            <span>{sym}{BUDGET_MIN[catFilter]}</span>
+            <span>Up to {sym}{(maxBudget ?? BUDGET_MAX[catFilter]).toLocaleString()}{maxBudget == null ? '+' : ''}</span>
           </div>
+        </div>
 
-          {/* RESULTS (white) */}
-          <div className="mx-auto w-full max-w-6xl px-4 py-6">
-            <div className="mb-4 flex items-center gap-2 rounded-xl bg-[#1E2A4A] px-4 py-3 text-sm font-semibold text-white">
-              <SearchIcon className="h-4 w-4 flex-none" /> You set the price — make an offer and the property accepts, counters, or passes.
+        <fieldset className="px-4 py-3">
+          <legend className="sr-only">Payment</legend>
+          <div className="mb-2 text-sm font-semibold text-[#101828]">Payment</div>
+          {([['any', 'Any payment terms'], ['none', 'No prepayment']] as const).map(([v, label]) => (
+            <label key={v} className="flex cursor-pointer items-center gap-2 py-1.5 text-sm text-[#344054]">
+              <input type="radio" name="fs-pay" checked={payFilter === v} onChange={() => { setPayFilter(v); setPage(1); setMobileCount(20); }} className="h-4 w-4 accent-[#1E2A4A]" />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+      </div>
+
+      <div className="rounded-xl border border-[#E4E7EC] bg-[#F7F8FA] p-4 text-sm text-[#475467]">
+        <div className="font-semibold text-[#1E2A4A]">How offers work</div>
+        <p className="mt-1">Pick a stay and say what you’d like to pay. The property accepts, counters or passes — within 24 hours at most. No card holds.</p>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="fas-site bg-white font-sans text-[#101828] antialiased">
+      {/* Search strip */}
+      <div className="bg-[#1E2A4A]">
+        <div className="mx-auto w-full max-w-7xl px-4 py-4 sm:px-6">
+          <SearchBar key={`${searchCriteria.city}|${searchCriteria.checkIn}|${searchCriteria.checkOut}`} variant="strip" initial={searchCriteria} loading={isLoading} onSearch={runSearch} />
+        </div>
+      </div>
+
+      <div className="mx-auto w-full max-w-7xl px-4 py-5 sm:px-6">
+        <nav className="flex flex-wrap items-center gap-1 text-sm text-[#475467]" aria-label="Breadcrumb">
+          <button onClick={() => navigate('/')} className="hover:underline">Home</button><ChevronRight className="h-3.5 w-3.5" />
+          <span>{searchCriteria.country === 'AU' ? 'Australia' : 'New Zealand'}</span><ChevronRight className="h-3.5 w-3.5" />
+          <span className="text-[#101828]">{searchCriteria.city || 'Search'}</span>
+        </nav>
+
+        <div className="mt-4 grid gap-6 lg:grid-cols-[280px_1fr]">
+          {/* Sidebar filters (desktop) */}
+          <aside className="hidden lg:block">{Filters}</aside>
+
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h1 className="text-2xl font-bold tracking-tight text-[#101828]">
+                  {isLoading ? `Searching ${searchCriteria.city || 'stays'}…` : `${searchCriteria.city || 'Stays'}: ${totalResults} stay${totalResults === 1 ? '' : 's'} found`}
+                </h1>
+                {claimedCount > 0 && <p className="mt-0.5 text-sm text-[#475467]">{claimedCount} on findastay and answering offers direct — shown first.</p>}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 whitespace-nowrap">
+                {/* Mobile: filters + map */}
+                <Sheet>
+                  <SheetTrigger className="flex items-center gap-1.5 rounded-md border border-[#D0D5DD] px-3 py-2 text-sm font-semibold text-[#1E2A4A] lg:hidden">
+                    <SlidersHorizontal className="h-4 w-4" /> Filters
+                  </SheetTrigger>
+                  <SheetContent side="left" className="w-[300px] overflow-y-auto bg-white">{Filters}</SheetContent>
+                </Sheet>
+                <button type="button" onClick={() => setMapOpen(true)} className="flex items-center gap-1.5 rounded-md border border-[#D0D5DD] px-3 py-2 text-sm font-semibold text-[#1E2A4A] lg:hidden">
+                  <MapIcon className="h-4 w-4" /> Map view
+                </button>
+                <label htmlFor="fs-sort" className="sr-only">Sort by</label>
+                <select id="fs-sort" value={sortBy}
+                  onChange={(e) => { setSortBy(e.target.value as any); setPage(1); setMobileCount(20); }}
+                  className="rounded-md border border-[#D0D5DD] bg-white px-3 py-2 text-sm font-semibold text-[#1E2A4A] outline-none">
+                  <option value="most_popular">Sort: Our top picks</option>
+                  <option value="price_asc">Sort: Lowest guide price</option>
+                  <option value="price_desc">Sort: Highest guide price</option>
+                  <option value="reviews">Sort: Best reviewed</option>
+                </select>
+                <div className="hidden overflow-hidden rounded-md border border-[#D0D5DD] sm:inline-flex">
+                  <button type="button" aria-label="List view" onClick={() => setResultView('list')} className={cn('px-2.5 py-2', resultView === 'list' ? 'bg-[#1E2A4A] text-white' : 'bg-white text-[#1E2A4A]')}><List className="h-4 w-4" /></button>
+                  <button type="button" aria-label="Grid view" onClick={() => setResultView('grid')} className={cn('px-2.5 py-2', resultView === 'grid' ? 'bg-[#1E2A4A] text-white' : 'bg-white text-[#1E2A4A]')}><LayoutGrid className="h-4 w-4" /></button>
+                </div>
+              </div>
             </div>
 
-            <div className="mb-4 flex flex-wrap items-center gap-2">
-              <div className="flex flex-1 gap-0.5 rounded-lg border border-border bg-muted/50 p-1 text-sm font-normal">
-                {catButtons.map((c) => (
-                  <button key={c.id} type="button" onClick={() => chooseCat(c.id)}
-                    className={cn('flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1.5 transition', catFilter === c.id ? 'bg-foreground text-background' : 'text-[#0C1A22] hover:text-foreground')}>
-                    {c.Icon && <c.Icon className="h-3.5 w-3.5" />} {c.label}
-                  </button>
+            <div className="mt-4">
+            {isLoading ? (
+              <div className="space-y-4">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="grid animate-pulse gap-4 rounded-xl border border-[#E4E7EC] p-4 sm:grid-cols-[240px_1fr]">
+                    <div className="aspect-[16/10] rounded-lg bg-[#F2F4F7]" />
+                    <div className="space-y-3"><div className="h-5 w-1/2 rounded bg-[#F2F4F7]" /><div className="h-4 w-1/3 rounded bg-[#F2F4F7]" /><div className="h-4 w-2/3 rounded bg-[#F2F4F7]" /></div>
+                  </div>
                 ))}
               </div>
-              <button type="button" onClick={() => setMapOpen(true)} className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-sm font-normal text-[#0C1A22] shadow-sm transition hover:border-primary/40">
-                <MapIcon className="h-4 w-4 text-primary" /> Map view
-              </button>
-            </div>
-
-            {/* Sort / ranking filter — live platform businesses always rank first */}
-            <div className="mb-4 flex flex-wrap items-center gap-2">
-              <div className="flex flex-1 items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 py-1.5 text-sm font-normal text-[#0C1A22]">
-                <SlidersHorizontal className="h-4 w-4 flex-none" />
-                <label htmlFor="fs-sort" className="flex-none">Sort</label>
-                <select
-                  id="fs-sort"
-                  value={sortBy}
-                  onChange={(e) => { setSortBy(e.target.value as any); setPage(1); setMobileCount(20); }}
-                  className="flex-1 cursor-pointer bg-transparent py-1 text-sm font-normal text-[#0C1A22] outline-none"
-                >
-                  <option value="most_popular">Most popular</option>
-                  <option value="price_asc">Lowest price</option>
-                  <option value="price_avg">Average price</option>
-                  <option value="price_desc">Highest price</option>
-                  <option value="reviews">Best reviews</option>
-                  <option value="most_accepted">Most accepted deals</option>
-                </select>
-              </div>
-              <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 py-1.5 text-sm font-normal text-[#0C1A22]">
-                <Wallet className="h-4 w-4 flex-none" />
-                <label htmlFor="fs-pay" className="flex-none">Payment</label>
-                <select
-                  id="fs-pay"
-                  value={payFilter}
-                  onChange={(e) => { setPayFilter(e.target.value as any); setPage(1); setMobileCount(20); }}
-                  className="cursor-pointer bg-transparent py-1 text-sm font-normal text-[#0C1A22] outline-none"
-                >
-                  <option value="any">Any payment</option>
-                  <option value="none">No prepayment</option>
-                </select>
-              </div>
-            </div>
-
-            {isLoading ? (
-              <div className="flex items-center justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
             ) : totalResults === 0 ? (
-              <div className="py-16 text-center text-sm text-muted-foreground">
+              <div className="rounded-xl border border-[#E4E7EC] py-16 text-center text-sm text-[#475467]">
                 <SearchIcon className="mx-auto mb-3 h-8 w-8 opacity-40" />
-                No stays found for {searchCriteria.city}. Try another town, category, or widen your budget.
+                No stays found for {searchCriteria.city || 'that search'}. Try another town, property type or a higher budget.
               </div>
             ) : (
               <>
-                <div className={resultView === 'grid' ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3' : 'flex flex-col gap-4'}>
+                <div className={resultView === 'grid' ? 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3' : 'flex flex-col gap-4'}>
                   {shownResults.map((property) => (
                     <PropertyResultCard
                       key={property.id}
                       property={property}
                       view={resultView}
-                      onViewDetails={() => handlePropertyPinClick(property)}
+                      onViewDetails={() => openStay(property)}
                       onMakeOffer={() => handleMakeOffer(property)}
                       saved={savedIds.has(property.id)}
                       onSavedChange={refreshSaved}
-                      priceEstimate={getPropertyPriceEstimate(property.id)}
+                      hideSave={!user}
                     />
                   ))}
                 </div>
 
-                {!isMobile && (
+                {!isMobile && pageCount > 1 && (
                   <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-1">
-                      <button className="h-9 min-w-9 rounded-lg border border-border bg-card px-2 font-semibold disabled:opacity-40" disabled={curPage <= 1} onClick={() => setPage(curPage - 1)}>‹</button>
+                      <button className="h-9 min-w-9 rounded-md border border-[#D0D5DD] bg-white px-2 font-semibold disabled:opacity-40" disabled={curPage <= 1} onClick={() => setPage(curPage - 1)}>‹</button>
                       {Array.from({ length: Math.min(pageCount, 6) }, (_, i) => i + 1).map((n) => (
-                        <button key={n} onClick={() => setPage(n)} className={cn('h-9 min-w-9 rounded-lg border px-2 font-semibold', n === curPage ? 'border-foreground bg-foreground text-background' : 'border-border bg-card text-foreground')}>{n}</button>
+                        <button key={n} onClick={() => setPage(n)} className={cn('h-9 min-w-9 rounded-md border px-2 font-semibold', n === curPage ? 'border-[#1E2A4A] bg-[#1E2A4A] text-white' : 'border-[#D0D5DD] bg-white text-[#1E2A4A]')}>{n}</button>
                       ))}
-                      <button className="h-9 min-w-9 rounded-lg border border-border bg-card px-2 font-semibold disabled:opacity-40" disabled={curPage >= pageCount} onClick={() => setPage(curPage + 1)}>›</button>
+                      <button className="h-9 min-w-9 rounded-md border border-[#D0D5DD] bg-white px-2 font-semibold disabled:opacity-40" disabled={curPage >= pageCount} onClick={() => setPage(curPage + 1)}>›</button>
                     </div>
-                    <div className="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
-                      Results per page
-                      <div className="inline-flex overflow-hidden rounded-lg border border-border">
+                    <div className="flex items-center gap-2 text-sm text-[#475467]">
+                      Per page
+                      <div className="inline-flex overflow-hidden rounded-md border border-[#D0D5DD]">
                         {[20, 50, 100].map((n) => (
-                          <button key={n} onClick={() => { setPerPage(n); setPage(1); }} className={cn('px-2.5 py-1.5 text-sm font-bold', perPage === n ? 'bg-foreground text-background' : 'bg-card text-muted-foreground')}>{n}</button>
+                          <button key={n} onClick={() => { setPerPage(n); setPage(1); }} className={cn('px-2.5 py-1.5 text-sm font-semibold', perPage === n ? 'bg-[#1E2A4A] text-white' : 'bg-white text-[#1E2A4A]')}>{n}</button>
                         ))}
                       </div>
                     </div>
@@ -742,12 +751,11 @@ export default function Explore() {
                 )}
 
                 {isMobile && mobileCount < totalResults && (
-                  <div ref={sentinelRef} className="mt-5 flex flex-col items-center gap-2 rounded-xl bg-primary px-4 py-3 text-center text-sm font-semibold text-primary-foreground">
-                    <span className="h-[3px] w-9 rounded bg-white/50" /> Keep scrolling — more stays load automatically
-                  </div>
+                  <div ref={sentinelRef} className="mt-5 py-3 text-center text-sm text-[#475467]">Loading more stays…</div>
                 )}
               </>
             )}
+            </div>
 
             {shortlist.length > 0 && (
               <div className="mt-6">
@@ -755,12 +763,13 @@ export default function Explore() {
               </div>
             )}
           </div>
-        </>
+        </div>
+      </div>
 
-      {/* MAP OVERLAY — on-demand, opened from the "Map view" tile */}
+      {/* MAP OVERLAY — on-demand, opened from "Map view" */}
       {mapOpen && (
-        <div className="fixed inset-0 bg-background" style={{ zIndex: 50 }}>
-          <Button onClick={() => setMapOpen(false)} size="sm" className="absolute left-4 top-20 z-10 gap-2 shadow-lg">
+        <div className="fixed inset-0 bg-white" style={{ zIndex: 50 }}>
+          <Button onClick={() => setMapOpen(false)} size="sm" className="absolute left-4 top-4 z-10 gap-2 bg-[#1E2A4A] text-white shadow-lg hover:bg-[#2A3A63]">
             <List className="h-4 w-4" /> Back to list
           </Button>
           <MapPanel
@@ -776,7 +785,7 @@ export default function Explore() {
         </div>
       )}
 
-      {/* Property Detail Sheet (for pin clicks) */}
+      {/* Property Detail Sheet (for map pin clicks) */}
       <PropertyDetailSheet
         property={detailProperty}
         open={detailSheetOpen}
@@ -796,14 +805,6 @@ export default function Explore() {
         initialCheckIn={searchCriteria.checkIn}
         initialCheckOut={searchCriteria.checkOut}
         onOfferSent={handleOfferSent}
-      />
-
-      {/* Post-Stay Review Modal */}
-      <PostStayReviewModal
-        open={reviewModalOpen}
-        onOpenChange={setReviewModalOpen}
-        propertyName="The Grand Auckland"
-        onSubmit={handleReviewSubmit}
       />
     </div>
   );

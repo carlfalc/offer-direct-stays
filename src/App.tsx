@@ -10,6 +10,10 @@ import { BusinessProvider } from "@/contexts/BusinessContext";
 import AuthenticatedLayout from "@/components/layout/AuthenticatedLayout";
 import AdminLayout from "@/components/layout/AdminLayout";
 import Index from "./pages/Index";
+import Home from "./pages/Home";
+import StayPage from "./pages/StayPage";
+import PhotoCredits from "./pages/PhotoCredits";
+import PublicLayout from "@/components/site/PublicLayout";
 import FindAStayLanding from "./pages/FindAStayLanding";
 import Auth from "./pages/Auth";
 import Explore from "./pages/Explore";
@@ -50,7 +54,10 @@ const App = () => (
           <BrowserRouter>
             <Routes>
               {/* Public routes */}
-              <Route path="/" element={<FindAStayLanding />} />
+              <Route path="/" element={<Home />} />
+              <Route path="/brand" element={<FindAStayLanding />} />
+              <Route path="/stay/:id" element={<StayPage />} />
+              <Route path="/photo-credits" element={<PhotoCredits />} />
               <Route path="/new-era" element={<FindAStayLanding initialView="new-era" />} />
               <Route path="/faq" element={<FindAStayLanding initialView="faq" />} />
               <Route path="/home-old" element={<Index />} />
@@ -63,10 +70,11 @@ const App = () => (
                   <TravellerDashboard />
                 </AuthenticatedLayout>
               } />
+              {/* Search is public: browse first, sign in to make an offer */}
               <Route path="/explore" element={
-                <AuthenticatedLayout>
+                <PublicLayout>
                   <Explore />
-                </AuthenticatedLayout>
+                </PublicLayout>
               } />
               <Route path="/offers" element={
                 <AuthenticatedLayout>
