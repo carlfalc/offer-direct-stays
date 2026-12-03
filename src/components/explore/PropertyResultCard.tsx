@@ -127,7 +127,7 @@ export default function PropertyResultCard({
                   <div className="text-xl font-bold text-[#101828]">{sym}{Math.round(property.guide_min)}<span className="text-xs font-normal text-[#667085]"> /night</span></div>
                 </>
               ) : (
-                <div className="text-base font-semibold text-[#101828]">Name your price</div>
+                <div className="text-sm text-[#667085]">No guide price listed —<br className="hidden sm:block" /> name yours</div>
               )}
             </div>
             <button

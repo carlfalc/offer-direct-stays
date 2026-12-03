@@ -37,7 +37,6 @@ export default function ChatPanel({
 }: ChatPanelProps) {
   const [pendingVoiceText, setPendingVoiceText] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
-  const { getPropertyPriceEstimate } = useTrip();
   const hasMessages = messages.length > 0;
 
   useEffect(() => {
@@ -179,7 +178,6 @@ export default function ChatPanel({
                         onMakeOffer={() => onMakeOffer(property)}
                         onAddToWatchlist={() => onAddToWatchlist(property)}
                         isWatchlisted={watchlistedIds.includes(property.id)}
-                        priceEstimate={getPropertyPriceEstimate(property.id)}
                       />
                     ))}
                   </div>

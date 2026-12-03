@@ -44,7 +44,7 @@ export default function MapPanel({
   const markers = useRef<mapboxgl.Marker[]>([]);
   const [isMapReady, setIsMapReady] = useState(false);
   const hoverPopup = useRef<mapboxgl.Popup | null>(null);
-  const { getPropertyPriceEstimate, trip } = useTrip();
+  const { trip } = useTrip();
 
   const esc = (s: string) =>
     s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -121,8 +121,9 @@ export default function MapPanel({
           return value.includes('ev') && value.includes('charg');
         });
 
-        const priceEstimate = getPropertyPriceEstimate(property.id);
-        const displayPrice = Math.round((priceEstimate.low + priceEstimate.high) / 2);
+        // Guide price only where the listing's data has one; otherwise "Offer".
+        const guide = property.guide_min ?? property.guide_price ?? null;
+        const pinLabel = guide != null ? `${currencySymbol}${Math.round(guide)}` : 'Offer';
 
         const el = document.createElement('div');
         el.className = 'premium-map-pin';
@@ -152,7 +153,7 @@ export default function MapPanel({
               align-items: center;
               gap: 6px;
             ">
-              ${property.is_claimed ? `<span>~${currencySymbol}${displayPrice}</span>` : ''}
+              <span>${pinLabel}</span>
               ${isEv ? `
                 <span style="
                   font-size: 10px;

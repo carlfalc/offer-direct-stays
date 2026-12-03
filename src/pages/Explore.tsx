@@ -76,7 +76,7 @@ function hasAmenity(p: Property, re: RegExp) {
 
 export default function Explore() {
   const { user, signOut, loading: authLoading } = useAuth();
-  const { trip, setDestination, setCheckIn, setCheckOut, getPropertyPriceEstimate } = useTrip();
+  const { trip, setDestination, setCheckIn, setCheckOut } = useTrip();
   const navigate = useNavigate();
   const location = useLocation();
   const { toast } = useToast();
@@ -127,8 +127,7 @@ export default function Explore() {
   };
 
   const priceOf = (p: Property): number | null => {
-    const e = getPropertyPriceEstimate(p.id);
-    return p.guide_min ?? p.guide_max ?? p.guide_price ?? e?.high ?? e?.low ?? null;
+    return p.guide_min ?? p.guide_max ?? p.guide_price ?? null; // real guide data only
   };
   const sentinelRef = useRef<HTMLDivElement>(null);
   const [results, setResults] = useState<Property[]>([]);
