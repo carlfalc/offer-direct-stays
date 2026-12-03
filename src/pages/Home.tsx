@@ -4,7 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import PublicLayout from '@/components/site/PublicLayout';
 import SearchBar from '@/components/site/SearchBar';
 import { criteriaToQuery, defaultCriteria } from '@/components/site/searchParams';
-import { FEE_BANDS } from '@/lib/fees';
+import { FEE_BANDS, FEE_BANDS_LABEL } from '@/lib/fees';
 import { destPhoto } from '@/components/site/destinationPhotos';
 import { Handshake, CreditCard, BadgeCheck, MessageSquareLock, MapPin, ChevronRight, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -41,7 +41,7 @@ const STEPS = [
 
 const FAQ = [
   { q: 'Is my offer a booking?', a: 'Not until it’s accepted and you confirm. If the property accepts, you have 1 hour to confirm and pay the commitment fee. Every offer closes within 24 hours at most.' },
-  { q: 'What does findastay cost?', a: 'Searching and making offers is free. You pay one small, fixed, non-refundable commitment fee only when a property accepts and you confirm. There are no card holds and no booking commission.' },
+  { q: 'What does findastay cost?', a: `Searching and making offers is free. You pay one small, fixed, non-refundable commitment fee only when a property accepts and you confirm (${FEE_BANDS_LABEL} by stay total; NZ$ for New Zealand stays, A$ for Australian stays). There are no card holds and no booking commission.` },
   { q: 'How do I pay for the stay?', a: 'You pay the property direct, using the payment terms shown on its listing (for example, pay on arrival).' },
   { q: 'Why do some places say “Not taking offers yet”?', a: 'We show every stay in an area so you can compare. Places that have claimed their free listing can take offers — tap “Nudge them” and we’ll invite the owner.' },
 ];
@@ -226,6 +226,7 @@ export default function Home() {
               ))}
             </tbody>
           </table>
+          <p className="text-xs text-[#667085] lg:col-start-2">Charged in NZ$ for New Zealand stays and A$ for Australian stays — same amounts.</p>
         </div>
       </section>
 

@@ -8,14 +8,16 @@ import OfferModal from '@/components/explore/OfferModal';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { criteriaFromQuery, criteriaToQuery, currencySymbol, defaultCriteria } from '@/components/site/searchParams';
 import { mapHotelToProperty, loadListingRooms, loadLiteApiRooms } from '@/lib/listings';
-import { FEE_BANDS } from '@/lib/fees';
+import { FEE_BANDS_LABEL } from '@/lib/fees';
+import { cleanPropertyText } from '@/lib/contentFilter';
 import type { Property, Room } from '@/types';
 import {
   MapPin, Star, Check, BadgeCheck, Clock, Users, BedDouble, Images, Loader2, ThumbsUp, ThumbsDown,
   CalendarDays, Megaphone, ChevronRight, Info,
 } from 'lucide-react';
 
-const strip = (s?: string) => (s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n').replace(/<[^>]+>/g, '').replace(/\n{3,}/g, '\n\n').trim();
+// HTML → text, minus outdated vaccine/COVID notices (generic filter in lib/contentFilter).
+const strip = (s?: string) => cleanPropertyText(s);
 
 function scoreWord(r: number) {
   if (r >= 9) return 'Exceptional';
@@ -277,7 +279,7 @@ export default function StayPage() {
                       <div className="flex flex-row items-center justify-between gap-3 sm:flex-col sm:items-end sm:justify-center">
                         {typeof r.avg_rate === 'number'
                           ? <div className="text-right"><div className="text-xs text-[#667085]">Guide price</div><div className="text-lg font-bold text-[#101828]">{sym}{Math.round(r.avg_rate)}<span className="text-xs font-normal text-[#667085]"> /night</span></div></div>
-                          : <div className="text-sm font-semibold text-[#101828]">Name your price</div>}
+                          : <div className="text-sm font-semibold text-[#101828]">Make an offer</div>}
                         <button onClick={makeOffer} className="rounded-md bg-[#1E2A4A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2A3A63]">Make an offer</button>
                       </div>
                     </div>
@@ -295,7 +297,7 @@ export default function StayPage() {
                 <div className="grid grid-cols-[140px_1fr] p-4"><dt className="font-semibold text-[#344054]">Pets</dt><dd className="text-[#475467]">{hotel.petsAllowed ? 'Pets allowed' : 'No pets'}</dd></div>
                 {claimed && <div className="grid grid-cols-[140px_1fr] p-4"><dt className="font-semibold text-[#344054]">Payment</dt><dd className="text-[#475467]">{payLine}</dd></div>}
               </dl>
-              {hotel.hotelImportantInformation && (
+              {strip(hotel.hotelImportantInformation) && (
                 <p className="mt-3 flex gap-2 text-xs leading-relaxed text-[#667085]"><Info className="h-4 w-4 flex-none" /> {strip(hotel.hotelImportantInformation)}</p>
               )}
             </section>
@@ -304,8 +306,8 @@ export default function StayPage() {
           {/* Offer box */}
           <aside className="lg:sticky lg:top-24 lg:self-start">
             <div className="rounded-xl border border-[#D0D5DD] p-5 shadow-sm">
-              <div className="text-sm text-[#475467]">{claimed && property.guide_min != null ? 'Guide price from' : 'Your price, your call'}</div>
-              {claimed && property.guide_min != null
+              <div className="text-sm text-[#475467]">{property.guide_min != null ? 'Guide price from' : 'No guide price listed'}</div>
+              {property.guide_min != null
                 ? <div className="text-2xl font-bold text-[#101828]">{sym}{Math.round(property.guide_min)} <span className="text-sm font-normal text-[#667085]">/night</span></div>
                 : <div className="text-2xl font-bold text-[#101828]">Make an offer</div>}
               <div className="mt-4 grid grid-cols-2 overflow-hidden rounded-lg border border-[#D0D5DD] text-sm">
@@ -321,7 +323,7 @@ export default function StayPage() {
                 {claimed && <li className="flex gap-2"><Check className="h-4 w-4 flex-none text-[#067647]" /> {payLine}</li>}
               </ul>
               <div className="mt-4 rounded-lg bg-[#F7F8FA] p-3 text-xs leading-relaxed text-[#475467]">
-                If the property accepts, you have 1 hour to confirm and pay a fixed commitment fee ({FEE_BANDS.map((b) => `$${b.fee.toFixed(2)}`).join(' / ')} by stay total). The fee is non-refundable.
+                If the property accepts, you have 1 hour to confirm and pay a fixed commitment fee ({FEE_BANDS_LABEL}, by stay total). It’s charged only if they accept, and it’s non-refundable.
               </div>
             </div>
           </aside>
