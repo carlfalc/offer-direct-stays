@@ -1,4 +1,5 @@
 import { Building2, Mail, MapPin, CreditCard, Check } from 'lucide-react';
+import { feeRangeLabel } from '@/lib/fees';
 import { cn } from '@/lib/utils';
 
 interface OnboardingSummaryPanelProps {
@@ -18,7 +19,7 @@ export function OnboardingSummaryPanel({
   paymentMethod,
   countryCode,
 }: OnboardingSummaryPanelProps) {
-  const getFeeAmount = () => countryCode === 'AU' ? 'A$12.00' : 'NZ$9.99';
+  const getFeeAmount = () => feeRangeLabel(countryCode);
   
   const getPaymentMethodLabel = () => {
     if (paymentMethod === 'guest_admin_fee') {

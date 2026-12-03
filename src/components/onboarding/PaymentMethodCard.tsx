@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils';
+import { feeRangeLabel } from '@/lib/fees';
 import { Check, Building, CreditCard, DollarSign, Calendar } from 'lucide-react';
 
 interface PaymentMethodCardProps {
@@ -15,7 +16,7 @@ export function PaymentMethodCard({
   countryCode,
 }: PaymentMethodCardProps) {
   const isPayAtProperty = type === 'guest_admin_fee';
-  const feeAmount = countryCode === 'AU' ? 'A$12.00' : 'NZ$9.99';
+  const feeAmount = feeRangeLabel(countryCode);
   const exampleRate = countryCode === 'AU' ? 'A$200' : 'NZ$200';
   const exampleBalance = countryCode === 'AU' ? 'A$188' : 'NZ$191.01';
 
