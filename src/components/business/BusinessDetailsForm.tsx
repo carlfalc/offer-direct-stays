@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { feeRangeLabel } from '@/lib/fees';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
@@ -52,7 +53,7 @@ export default function BusinessDetailsForm({ hotel, onDone }: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const feeLabel = hotel.country === 'AU' ? 'A$12.00' : 'NZ$9.99';
+  const feeLabel = feeRangeLabel(hotel.country);
 
   const save = async () => {
     if (!user) return;

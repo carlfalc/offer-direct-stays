@@ -6,13 +6,9 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { MapPin, CreditCard, AlertCircle, Check } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { commitmentFee } from '@/lib/fees';
+import { commitmentFee, FEE_CURRENCY, feeCountry, FEE_WHEN } from '@/lib/fees';
 
-// Country-based pricing display
-const BCF_PRICING = {
-  NZ: { amount: 8.99, currency: 'NZD', symbol: '$' },
-  AU: { amount: 12.00, currency: 'AUD', symbol: '$' },
-};
+// Fee amounts and currency come from the shared config in src/lib/fees.ts
 
 interface OfferDetails {
   id: string;
@@ -213,8 +209,8 @@ export default function OfferPayment() {
     );
   }
 
-  const country = (offer.properties?.country || 'NZ') as keyof typeof BCF_PRICING;
-  const pricing = BCF_PRICING[country] || BCF_PRICING.NZ;
+  const fc = FEE_CURRENCY[feeCountry(offer.properties?.country)];
+  const pricing = { symbol: fc.prefix, currency: fc.code };
   const bcfAmount = commitmentFee(offer.offer_amount);
   const remainingBalance = offer.offer_amount - bcfAmount;
 

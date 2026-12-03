@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { feeRangeLabel, FEE_BANDS_LABEL } from '@/lib/fees';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
@@ -491,7 +492,7 @@ export default function BusinessSettings() {
                       <div className="flex-1">
                         <p className="font-medium text-foreground">Guest pays admin fee on acceptance</p>
                         <p className="mt-1 text-sm text-muted-foreground">
-                          Guest pays {normalizeCountryCode(addressData.country) === 'AU' ? 'AUD $12.00' : 'NZD $9.99'} when offer is accepted. Not included in monthly invoice.
+                          Guest pays a commitment fee of {feeRangeLabel(normalizeCountryCode(addressData.country))} (tiered by stay total: {FEE_BANDS_LABEL}) only when you accept their offer. Not included in a monthly invoice.
                         </p>
                       </div>
                     </div>
@@ -517,7 +518,7 @@ export default function BusinessSettings() {
                       <div className="flex-1">
                         <p className="font-medium text-foreground">Invoice me monthly</p>
                         <p className="mt-1 text-sm text-muted-foreground">
-                          {normalizeCountryCode(addressData.country) === 'AU' ? 'AUD $12.00' : 'NZD $9.99'} per confirmed booking, invoiced on the 20th.
+                          {feeRangeLabel(normalizeCountryCode(addressData.country))} per confirmed booking (same tiers: {FEE_BANDS_LABEL}), invoiced on the 20th.
                         </p>
                       </div>
                     </div>
