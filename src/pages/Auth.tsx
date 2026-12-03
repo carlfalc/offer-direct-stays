@@ -28,44 +28,6 @@ export default function Auth() {
   const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('');
   const [tab, setTab] = useState<'login' | 'signup'>('login');
-  const [devBusy, setDevBusy] = useState<string | null>(null);
-
-  // Dev quick-login: visible ONLY on vercel.app previews and localhost — never on
-  // a real custom domain, so it is not exposed to real users in production.
-  const showDevLogin = typeof window !== 'undefined' && (
-    /(^|\.)vercel\.app$/.test(window.location.hostname) ||
-    window.location.hostname === 'localhost' ||
-    window.location.hostname === '127.0.0.1'
-  );
-
-  const DEV_PASSWORD = 'findastay-test-1234';
-  const quickLogin = async (role: 'guest' | 'business') => {
-    const email = role === 'business' ? 'business.test@findastay.dev' : 'traveller.test@findastay.dev';
-    setDevBusy(role);
-    localStorage.setItem('signup_intent', role === 'business' ? 'business' : 'guest');
-    let { error } = await signIn(email, DEV_PASSWORD);
-    if (error) {
-      const { error: signUpErr } = await signUp(email, DEV_PASSWORD, role === 'business' ? 'Test' : 'Travis', role === 'business' ? 'Business' : 'Traveller');
-      if (!signUpErr) {
-        ({ error } = await signIn(email, DEV_PASSWORD));
-      } else {
-        error = signUpErr;
-      }
-    }
-    setDevBusy(null);
-    if (error) {
-      toast({
-        title: 'Quick login unavailable',
-        description: error.message.includes('confirm')
-          ? 'Email confirmation is on for this backend — we\'d need to turn it off in Supabase to auto-provision test accounts.'
-          : error.message,
-        variant: 'destructive',
-      });
-      return;
-    }
-    navigate(role === 'business' ? '/business/dashboard' : '/explore');
-  };
-
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const qIntent = params.get('intent');   // 'business' | 'traveller'
@@ -297,20 +259,6 @@ export default function Auth() {
             </section>
           )}
 
-          {showDevLogin && (
-            <div className="fa-dev">
-              <p>Dev quick login · preview only</p>
-              <div className="fa-dev-row">
-                <button disabled={!!devBusy} onClick={() => quickLogin('guest')}>
-                  {devBusy === 'guest' ? 'Loading…' : 'Enter as Traveller'}
-                </button>
-                <button disabled={!!devBusy} onClick={() => quickLogin('business')}>
-                  {devBusy === 'business' ? 'Loading…' : 'Enter as Business'}
-                </button>
-              </div>
-              <p className="fa-dev-note">Creates a test account on first use. Hidden on the live domain.</p>
-            </div>
-          )}
         </main>
       </div>
     </div>

@@ -98,17 +98,6 @@
   font-weight:500;margin-top:16px}
 .fa-notice svg{flex:none;color:var(--danger);margin-top:1px}
 
-.fa-dev{margin:16px auto 0;max-width:460px;border:1px dashed var(--line);border-radius:14px;
-  padding:12px 14px;background:var(--field)}
-.fa-dev p{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;
-  color:var(--teal-deep);margin:0 0 8px}
-.fa-dev .fa-dev-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.fa-dev button{font:inherit;font-weight:700;font-size:13px;color:var(--ink);background:var(--surface);
-  border:1px solid var(--line);border-radius:10px;padding:9px;cursor:pointer}
-.fa-dev button:disabled{opacity:.6;cursor:default}
-.fa-dev .fa-dev-note{font-size:11px;font-weight:500;color:var(--ink-soft);
-  text-transform:none;letter-spacing:0;margin:8px 0 0}
-
 @keyframes fa-spin{to{transform:rotate(360deg)}}
 .fa-spin{display:inline-block;width:15px;height:15px;border:2px solid currentColor;
   border-right-color:transparent;border-radius:50%;animation:fa-spin .7s linear infinite}
