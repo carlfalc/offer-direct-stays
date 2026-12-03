@@ -8,7 +8,9 @@ export interface GeoPoint {
   country: 'NZ' | 'AU';
 }
 
-const stripHtml = (s?: string) => (s || '').replace(/<[^>]+>/g, '').trim();
+import { cleanPropertyText } from './contentFilter';
+// HTML → text, minus outdated pandemic/vaccine notices from LiteAPI content.
+const stripHtml = (s?: string) => cleanPropertyText(s);
 
 const EARTH_KM = 6371;
 function distKm(aLat: number, aLng: number, bLat: number, bLng: number) {

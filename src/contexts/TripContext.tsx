@@ -44,8 +44,8 @@ interface TripContextType {
   setCurrency: (currency: 'NZD' | 'AUD') => void;
   resetTrip: () => void;
   getNights: () => number;
-  // Demo price estimate generator
-  getPropertyPriceEstimate: (propertyId: string) => PropertyPriceEstimate;
+  // Real price data only — returns null (we never invent a price or range).
+  getPropertyPriceEstimate: (propertyId: string) => PropertyPriceEstimate | null;
 }
 
 const defaultTrip: TripContextData = {
@@ -120,27 +120,11 @@ export function TripProvider({ children }: { children: ReactNode }) {
     return Math.max(1, Math.ceil(diff / (1000 * 60 * 60 * 24)));
   };
 
-  // Demo price estimate generator - seeded by property ID for consistency
-  const getPropertyPriceEstimate = (propertyId: string): PropertyPriceEstimate => {
-    // Simple hash from property ID to get consistent prices
-    let hash = 0;
-    for (let i = 0; i < propertyId.length; i++) {
-      hash = ((hash << 5) - hash) + propertyId.charCodeAt(i);
-      hash = hash & hash;
-    }
-    
-    const basePrice = 120 + Math.abs(hash % 180); // 120-300 base
-    const variance = 20 + Math.abs((hash >> 8) % 40); // 20-60 variance
-    
-    return {
-      low: basePrice - variance,
-      high: basePrice + variance,
-      p25: basePrice - Math.floor(variance / 2),
-      p75: basePrice + Math.floor(variance / 2),
-      sampleSize: 50 + Math.abs((hash >> 16) % 150), // 50-200 sample
-      currency: trip.currency,
-    };
-  };
+  // Previously this generated a fake, hash-seeded price range per property.
+  // Invented prices are not allowed: there is no market-price data source yet,
+  // so this returns null and the UI shows a guide price only where the
+  // property's own data has one (guide_min / room avg_rate), else "Make an offer".
+  const getPropertyPriceEstimate = (_propertyId: string): PropertyPriceEstimate | null => null;
 
   return (
     <TripContext.Provider
