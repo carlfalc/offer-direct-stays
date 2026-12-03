@@ -3,6 +3,7 @@ import { Room } from '@/types';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Check, Users, Maximize2, ImageIcon, ChevronLeft, ChevronRight, X, Loader2 } from 'lucide-react';
+import OpenOfferInput from '@/components/offer/OpenOfferInput';
 import OfferCard from '@/components/offer/OfferCard';
 
 interface RoomPickerProps {
@@ -37,7 +38,8 @@ function occupancy(room: Room): number {
 /** Sweet-spot pricing for a room. The slider starts at the property's actual
  * price (its right-hand ceiling) so the traveller drags DOWN to their offer. */
 function priceBand(room: Room) {
-  const actual = room.avg_rate ? Math.round(room.avg_rate) : 230; // the real/rack price
+  if (!room.avg_rate) return null; // no guide in the data → open offer, never an invented price
+  const actual = Math.round(room.avg_rate); // the real/rack price
   const sweetHi = actual;
   const sweetLo = Math.round(actual * 0.82);
   return {
@@ -68,7 +70,7 @@ function RoomDetail({
   const images = room.images?.length ? room.images : room.image_url ? [room.image_url] : [];
   const [idx, setIdx] = useState(0);
   const band = priceBand(room);
-  const [price, setPrice] = useState(band.actual); // start at the real price, drag down
+  const [price, setPrice] = useState<number | null>(band ? band.actual : null); // start at the real price, drag down
   const has = images.length > 0;
   const go = (d: number) => setIdx((i) => (i + d + images.length) % images.length);
 
@@ -147,6 +149,7 @@ function RoomDetail({
           ) : null}
 
           <div className="flex justify-center">
+            {band ? (
             <OfferCard
               property={propertyName || 'Your stay'}
               room={room.name}
@@ -159,19 +162,22 @@ function RoomDetail({
               onChange={setPrice}
               hideCta
             />
+            ) : (
+              <OpenOfferInput value={price} onChange={setPrice} currencySymbol={currency === 'AUD' ? 'A$' : 'NZ$'} id={`open-offer-${room.id}`} />
+            )}
           </div>
         </div>
       </div>
 
       {/* Sticky action */}
       <div className="border-t border-border p-4">
-        <Button className="w-full bg-[#1E2A4A] text-white hover:bg-[#1E2A4A]/90" disabled={isSubmitting} onClick={() => onSend(price)}>
+        <Button className="w-full bg-[#1E2A4A] text-white hover:bg-[#1E2A4A]/90" disabled={isSubmitting || !price} onClick={() => price && onSend(price)}>
           {isSubmitting ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Sending…
             </>
           ) : (
-            <>Send {currency} ${price}/night offer</>
+            <>{price ? `Send ${currency} $${price}/night offer` : 'Enter your price to send'}</>
           )}
         </Button>
       </div>

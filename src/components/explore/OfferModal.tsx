@@ -31,6 +31,7 @@ import OfferCard from '@/components/offer/OfferCard';
 import RoomPicker from './RoomPicker';
 import { loadLiteApiRoomContent } from '@/lib/listings';
 import { commitmentFee } from '@/lib/fees';
+import OpenOfferInput from '@/components/offer/OpenOfferInput';
 
 interface OfferModalProps {
   open: boolean;
@@ -114,11 +115,12 @@ export default function OfferModal({
   // Offer slider sweet spot — from the selected room's public guide when available.
   const selectedRoom = rooms.find((r) => r.id === selectedRoomId) || null;
   const guide = selectedRoom?.avg_rate ?? null;
-  const sweetHi = guide ? Math.round(guide) : 230;
-  const sweetLo = guide ? Math.round(guide * 0.82) : 180;
-  const sliderMin = Math.round(sweetLo * 0.6);
-  const sliderMax = sweetHi; // cap at the property's actual price — never offer above it
-  const midpoint = sweetHi;  // the handle starts at the real price; traveller drags down
+  // No guide in the data → no slider and no invented default; the traveller types an open offer.
+  const sweetHi = guide ? Math.round(guide) : 0;
+  const sweetLo = guide ? Math.round(guide * 0.82) : 0;
+  const sliderMin = guide ? Math.round(sweetLo * 0.6) : 1;
+  const sliderMax = guide ? sweetHi : Number.MAX_SAFE_INTEGER; // cap at the property's actual price — never offer above it
+  const midpoint = guide ? sweetHi : NaN;  // the handle starts at the real price; traveller drags down
 
   // Reset form when property changes
   useEffect(() => {
@@ -127,7 +129,7 @@ export default function OfferModal({
       setAdults(initialAdults);
       setChildren(initialChildren);
       setRequirements('');
-      setOfferAmount(String(midpoint));
+      setOfferAmount(Number.isNaN(midpoint) ? '' : String(midpoint));
       setPaymentMethod('pay_at_property');
       setError(null);
       setEngineListingId(null);
@@ -462,6 +464,12 @@ export default function OfferModal({
               value={sliderVal}
               onChange={(v) => { setOfferAmount(String(v)); setError(null); }}
               hideCta
+            />
+          ) : selectedRoom || rooms.length === 0 ? (
+            <OpenOfferInput
+              value={offerAmount && !isNaN(parseFloat(offerAmount)) ? Math.round(parseFloat(offerAmount)) : null}
+              onChange={(v) => { setOfferAmount(v == null ? '' : String(v)); setError(null); }}
+              currencySymbol={currency === 'AUD' ? 'A$' : '$'}
             />
           ) : (
             <p className="rounded-xl border border-dashed border-border p-4 text-center text-sm text-muted-foreground">Choose a room above to set your offer.</p>

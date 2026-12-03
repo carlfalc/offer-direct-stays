@@ -33,7 +33,7 @@ export default function PropertyDetailSheet({
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
   const [nudged, setNudged] = useState(false);
-  const { trip, getPropertyPriceEstimate } = useTrip();
+  const { trip } = useTrip();
   const navigate = useNavigate();
   const { user } = useAuth();
   const { toast } = useToast();
@@ -97,7 +97,6 @@ export default function PropertyDetailSheet({
     }
   };
 
-  const priceEstimate = getPropertyPriceEstimate(property.id);
   const currencySymbol = trip.currency === 'AUD' ? 'A$' : 'NZ$';
 
   const propertyTypeLabels: Record<string, string> = {
@@ -111,12 +110,9 @@ export default function PropertyDetailSheet({
     bnb: 'B&B',
   };
 
-  // Calculate room-specific estimate (base + variance per room)
-  const getRoomEstimate = (room: Room, index: number): number => {
-    const base = priceEstimate.low + (priceEstimate.high - priceEstimate.low) * 0.5;
-    const roomVariance = (index * 25) - 25; // First room is cheaper
-    return Math.round(base + roomVariance);
-  };
+  // Guide price only where the room data has one — never an invented estimate.
+  const getRoomEstimate = (room: Room, _index: number): number | null =>
+    typeof room.avg_rate === 'number' ? Math.round(room.avg_rate) : null;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -154,16 +150,13 @@ export default function PropertyDetailSheet({
             </Button>
           </div>
 
-          {/* Price Guide */}
+          {/* Price guide — only from the property's own data, never invented */}
           <div className="bg-muted/50 rounded-md p-3 mt-3">
             <p className="text-sm font-medium">
-              Est. {currencySymbol}{priceEstimate.low}–{priceEstimate.high} / night
+              {property.guide_min != null
+                ? <>Guide price from {currencySymbol}{Math.round(property.guide_min)} / night</>
+                : 'Make an offer — no guide price listed'}
             </p>
-            {priceEstimate.sampleSize >= 50 && (
-              <p className="text-xs text-muted-foreground mt-1">
-                Travellers like you typically book {currencySymbol}{priceEstimate.p25}–{priceEstimate.p75} / night
-              </p>
-            )}
           </div>
         </SheetHeader>
 

@@ -7,7 +7,7 @@ import { Users, Bed, ImageIcon } from 'lucide-react';
 
 interface RoomTypeCardProps {
   room: Room;
-  estimatedRate: number;
+  estimatedRate: number | null;
   currency: 'NZD' | 'AUD';
   onMakeOffer: () => void;
 }
@@ -82,10 +82,15 @@ export default function RoomTypeCard({
         </div>
 
         <div className="text-right flex-shrink-0">
-          <p className="text-sm font-semibold">
-            ~{currencySymbol}{estimatedRate}
-          </p>
-          <p className="text-xs text-muted-foreground">per night</p>
+          {estimatedRate != null ? (
+            <>
+              <p className="text-xs text-muted-foreground">Guide price</p>
+              <p className="text-sm font-semibold">{currencySymbol}{estimatedRate}</p>
+              <p className="text-xs text-muted-foreground">per night</p>
+            </>
+          ) : (
+            <p className="text-sm font-semibold">Make an offer</p>
+          )}
           <Button size="sm" className="mt-2 text-xs h-7 bg-[#1E2A4A] text-white hover:bg-[#1E2A4A]/90" onClick={onMakeOffer}>
             Make offer
           </Button>
