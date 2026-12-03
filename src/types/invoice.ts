@@ -1,3 +1,4 @@
+import { FEE_MIN } from '@/lib/fees';
 // Invoice types for FindAStay booking confirmation fees
 
 export interface InvoiceLineItem {
@@ -54,9 +55,11 @@ export interface Invoice {
 }
 
 // Fee amounts by currency
+// Fee amounts by currency — the base (lowest) tier from the shared config.
+// Use commitmentFee(total) from '@/lib/fees' wherever the stay total is known.
 export const BOOKING_FEES = {
-  NZD: 9.99,
-  AUD: 12.00,
+  NZD: FEE_MIN,
+  AUD: FEE_MIN,
 } as const;
 
 // FindAStay supplier details (placeholder values)

@@ -7,19 +7,16 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-// Country-based pricing configuration
-const BCF_PRICES = {
-  NZ: {
-    price_id: "price_1SgcySKnqI7Oju4NMTMHQYoU",
-    amount: 8.99,
-    currency: "NZD"
-  },
-  AU: {
-    price_id: "price_1SgcyuKnqI7Oju4Ni1n5cNQC", 
-    amount: 12.00,
-    currency: "AUD"
-  }
-};
+// Traveller commitment fee — MUST mirror FEE_TIERS in src/lib/fees.ts.
+// Under $500 → 8.99 · $500–$1,500 → 14.99 · over $1,500 → 24.99.
+// Same numbers in NZD (NZ properties) and AUD (AU properties).
+function commitmentFee(total: number): number {
+  const t = Number(total) || 0;
+  if (t > 1500) return 24.99;
+  if (t >= 500) return 14.99;
+  return 8.99;
+}
+const FEE_CURRENCY: Record<string, string> = { NZ: "NZD", AU: "AUD" };
 
 const logStep = (step: string, details?: any) => {
   const detailsStr = details ? ` - ${JSON.stringify(details)}` : '';
@@ -76,7 +73,10 @@ serve(async (req) => {
 
     // Determine pricing based on property country
     const country = offer.properties?.country || "NZ";
-    const pricing = BCF_PRICES[country as keyof typeof BCF_PRICES] || BCF_PRICES.NZ;
+    const pricing = {
+      amount: commitmentFee(Number(offer.offer_amount)),
+      currency: FEE_CURRENCY[country] || "NZD",
+    };
     logStep("Pricing determined", { country, pricing });
 
     // Initialize Stripe
@@ -99,7 +99,11 @@ serve(async (req) => {
       customer_email: customerId ? undefined : user.email,
       line_items: [
         {
-          price: pricing.price_id,
+          price_data: {
+            currency: pricing.currency.toLowerCase(),
+            unit_amount: Math.round(pricing.amount * 100),
+            product_data: { name: "FindAStay booking commitment fee" },
+          },
           quantity: 1,
         },
       ],
